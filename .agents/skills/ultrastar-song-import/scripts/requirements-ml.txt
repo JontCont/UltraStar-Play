@@ -12,3 +12,5 @@ numpy==2.4.6
 soundfile==0.13.1
 opencc-python-reimplemented==0.1.7
 pypinyin==0.55.0
+# Readings for Japanese kanji (GPL-3.0; used locally, not shipped with the game).
+pykakasi==2.3.0

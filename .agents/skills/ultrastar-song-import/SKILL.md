@@ -12,7 +12,7 @@ description: "Use when given a singer, song title and YouTube URL to find lyric 
 - 歌詞為 UTF-8 檔案，以 `--lyrics` 指定，或預先放在該首工作目錄的 `lyrics.txt`。找不到可合法取得的全文時，回報來源連結並請使用者提供歌詞，不能宣稱三個欄位在所有情況都必然完成。
 - 僅處理使用者擁有或已獲授權下載、轉寫的內容。不讀取瀏覽器 cookies、不繞過 DRM、付費、登入或地區限制，不自動下載播放清單。
 - 私人影音、歌詞、模型 cache 與譜面保留在 repository 外。不得把私人檔案納入版本控制。
-- 工具獨立於 Unity；不修改遊戲評分、設定或 Companion。製譜限中文，輸出是待校正的 AI 初稿，不保證逐字同步或音高正確。
+- 工具獨立於 Unity；不修改遊戲評分、設定或 Companion。製譜支援中文、英文、日文，輸出是待校正的 AI 初稿，不保證逐字同步或音高正確。
 
 ## 流程
 
@@ -23,6 +23,24 @@ description: "Use when given a singer, song title and YouTube URL to find lyric 
 5. 使用者歌詞保存在工作目錄的 `lyrics.txt`；歌庫收到譜面、MP3、MP4 與 `AI-chart-review.json`。不要把普通歌詞 TXT 放到歌庫根層，避免被當作另一份譜面。
 6. 品質檢查不過時停止，不發布假成功結果；保留工作輸出供修正及重跑。不得為通過檢查而捏造音高或放寬 gate。
 7. 原本 `--audio`／`--video` 的本機流程與直接媒體網址下載保持可用。
+
+## 歌詞語言
+
+以 `--language` 指定，預設 `zh`；不會自動判斷，須依歌詞選擇。
+
+| 值 | 每個音符 | 對齊方式 |
+|---|---|---|
+| `zh` | 一個漢字；非漢字會略過 | 中文 Wav2Vec2，依拼音合併 |
+| `en` | 一個音節，依拼字規則切分 | torchaudio `MMS_FA`，依字母對齊 |
+| `ja` | 一個假名拍；譜面顯示平假名，夾雜的英文按英文處理 | 轉羅馬字後以 `MMS_FA` 對齊 |
+
+- 英、日文歌詞的數字須先改寫成實際唱法，否則報錯；單獨一行的 `[Chorus]` 類標記會略過。
+- 日文漢字讀音由 pykakasi 推測，歌詞常有特殊讀法。以 `漢字{かんじ}` 指定讀音；大括號會套用到前面連續的漢字。
+- `MMS_FA` 模型首次使用約下載 1.2 GB，授權為 CC BY-NC 4.0，僅供非商業用途；pykakasi 為 GPL-3.0。兩者只在本機使用，不隨遊戲散布。
+- `--pool-accent-variants` 只適用中文。
+- 語言模組為 [lyric_units.py](./scripts/lyric_units.py)。中文的 `source.json` 格式不變，既有工作目錄可繼續使用。
+
+歌庫資料夾已有同一份影音但缺譜面時，用 `--audio`／`--video` 指向該資料夾內的檔案，發布時只補上譜面與審查報告。
 
 ## Playwright 歌詞來源搜尋
 

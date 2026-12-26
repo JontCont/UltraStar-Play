@@ -29,13 +29,13 @@ from chart_core import (
     destination_folder,
     digest,
     log,
-    lyric_phrases,
     publish_draft,
     quantize_notes,
     read_json,
     write_json,
 )
-from ml_stages import align, crepe_pitch, measure_notes, pyin_pitch, separate
+from lyric_units import LANGUAGES, lyric_identity
+from ml_stages import align, align_romanized, crepe_pitch, measure_notes, pyin_pitch, separate
 from download_media import DownloadError, download_youtube, youtube_url
 from skill_config import default_work_folder, library_folder, read_env_file
 
@@ -52,6 +52,17 @@ DRAFT_LIMITATIONS = [
     "Freestyle notes lack reliable F0 or alignment and are not scored",
     "Low alignment confidence and pitch variation need review",
 ]
+
+ALIGNMENT_METHODS = {
+    "zh": "Chinese Wav2Vec2 CTC pooled by Mandarin syllable",
+    "en": "MMS forced alignment of English syllables",
+    "ja": "MMS forced alignment of romanized Japanese morae",
+}
+LANGUAGE_LIMITATIONS = {
+    "zh": [],
+    "en": ["Syllable boundaries come from spelling rules and need review"],
+    "ja": ["Kanji readings are automatic unless supplied as {reading} and need review"],
+}
 
 
 def require(path: Path, hint: str) -> Path:
@@ -78,7 +89,7 @@ def run_ml(step) -> None:
 
 
 def do_prepare(work: Path, audio: Path, video: Path | None, lyrics: Path, artist: str,
-               title: str, skip_lines: int) -> None:
+               title: str, skip_lines: int, language: str = "zh") -> None:
     for path in (audio, lyrics, video):
         if path is not None and not path.is_file():
             raise ChartError(f"Input file not found: {path.name}")
@@ -91,7 +102,7 @@ def do_prepare(work: Path, audio: Path, video: Path | None, lyrics: Path, artist
         "video_sha256": digest(video) if video else None,
         "lyrics": str(lyrics.resolve()),
         "lyrics_sha256": digest(lyrics),
-        "phrases": lyric_phrases(lyrics.read_text(encoding="utf-8-sig"), skip_lines),
+        **lyric_identity(lyrics.read_text(encoding="utf-8-sig"), language, skip_lines),
     }
     work.mkdir(parents=True, exist_ok=True)
     manifest = work / "source.json"
@@ -117,8 +128,14 @@ def do_align(work: Path, align_start: float | None, align_end: float | None,
         raise ChartError("--align-start must be before --align-end")
     source = read_source(work)
     require(work / "vocals.wav", "run separate first")
+    language = source.get("language", "zh")
+    if language != "zh" and pool_accent_variants:
+        raise ChartError("--pool-accent-variants applies to Chinese lyrics only")
     if force:
         clear_outputs(work, "align")
+    if language != "zh":
+        run_ml(lambda: align_romanized(work, source["units"], (align_start, align_end)))
+        return
     run_ml(lambda: align(work, source["phrases"], (align_start, align_end), pool_accent_variants))
 
 
@@ -156,6 +173,7 @@ def do_render(work: Path, bpm: float, review_freestyle: bool, pitch: str) -> dic
     if not 0 < bpm <= MAX_BPM:
         raise ChartError(f"BPM must be above 0 and at most {MAX_BPM}")
     source = read_source(work)
+    language = source.get("language", "zh")
     recognition = read_json(require(work / "recognition-check.json", "run align first"))
     alignment = read_json(require(work / "alignment.json", "run align first"))
     tracker = choose_tracker(work, pitch)
@@ -193,9 +211,9 @@ def do_render(work: Path, bpm: float, review_freestyle: bool, pitch: str) -> dic
         "bpm_timebase_not_musical_tempo": bpm,
         "maximum_time_quantization_seconds": stats["maximum_time_quantization_seconds"],
         "quantization": stats,
-        "method": f"Local HDemucs vocals; Chinese Wav2Vec2 CTC pooled by Mandarin syllable; "
+        "method": f"Local HDemucs vocals; {ALIGNMENT_METHODS[language]}; "
                   f"median F0 from {tracker}",
-        "limitations": DRAFT_LIMITATIONS,
+        "limitations": DRAFT_LIMITATIONS + LANGUAGE_LIMITATIONS[language],
         "audio_sha256": source["audio_sha256"],
         "video_sha256": source.get("video_sha256"),
         "lyrics_sha256": source["lyrics_sha256"],
@@ -207,7 +225,7 @@ def do_render(work: Path, bpm: float, review_freestyle: bool, pitch: str) -> dic
     if failures:
         raise ChartError("Quality gate failed (" + "; ".join(failures) + "); no chart written; see review.json")
 
-    text = chart_text(notes, chart_headers(source, bpm))
+    text = chart_text(notes, chart_headers(source, bpm, LANGUAGES[language]))
     summary = check_chart(text, source["phrases"], recognition["duration"])
     chart_path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
     log(f"Draft written: {summary['notes']} notes, {summary['scored_notes']} scored, "
@@ -225,7 +243,7 @@ def do_check(work: Path) -> dict:
 
 def cmd_prepare(args) -> None:
     do_prepare(Path(args.work), Path(args.audio), Path(args.video) if args.video else None,
-               Path(args.lyrics), args.artist, args.title, args.skip_lines)
+               Path(args.lyrics), args.artist, args.title, args.skip_lines, args.language)
 
 
 def cmd_separate(args) -> None:
@@ -278,7 +296,7 @@ def cmd_import(args) -> None:
         if args.video:
             raise ChartError("--video cannot be combined with --youtube; the MP4 is downloaded automatically")
         require(lyrics, "provide --lyrics or put your authorized lyrics in <work>\\lyrics.txt")
-        lyric_phrases(lyrics.read_text(encoding="utf-8-sig"), args.skip_lines)
+        lyric_identity(lyrics.read_text(encoding="utf-8-sig"), args.language, args.skip_lines)
         saved_lyrics = work / "lyrics.txt"
         if saved_lyrics.exists() and digest(saved_lyrics) != digest(lyrics):
             raise ChartError("Work lyrics.txt differs from --lyrics; use a new work folder")
@@ -290,7 +308,7 @@ def cmd_import(args) -> None:
     else:
         audio, video = Path(args.audio), Path(args.video) if args.video else None
     do_prepare(work, audio, video, lyrics,
-               args.artist, args.title, args.skip_lines)
+               args.artist, args.title, args.skip_lines, args.language)
     do_separate(work, args.force)
     do_align(work, args.align_start, args.align_end, args.pool_accent_variants, args.force)
     do_tracker(work, args.pitch, args.force)
@@ -329,6 +347,11 @@ def youtube_inputs(work: Path, url: str) -> tuple[Path, Path]:
     return audio, video
 
 
+def add_language_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--language", choices=tuple(LANGUAGES), default="zh",
+                        help="Lyric language: zh Chinese (default), en English, ja Japanese")
+
+
 def add_alignment_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--align-start", type=float, default=None,
                         help="Seconds where the supplied lyrics begin (default: start of audio)")
@@ -362,6 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--artist", required=True)
     prepare.add_argument("--title", required=True)
     prepare.add_argument("--skip-lines", type=int, default=0, help="Leading header lines to ignore")
+    add_language_option(prepare)
     prepare.set_defaults(run=cmd_prepare)
 
     for name, handler, text in (("separate", cmd_separate, "Separate vocals with HDemucs"),
@@ -371,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--force", action="store_true", help="Recompute this stage's output")
         sub.set_defaults(run=handler)
 
-    align_parser = add("align", "Align supplied characters with Chinese CTC emissions")
+    align_parser = add("align", "Align the supplied lyrics with the separated vocals")
     align_parser.add_argument("--force", action="store_true", help="Recompute the alignment")
     add_alignment_options(align_parser)
     align_parser.set_defaults(run=cmd_align)
@@ -406,6 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
     full.add_argument("--work", help="Work folder (default: ULTRASTAR_WORK_ROOT\\<artist-title>)")
     full.add_argument("--library", help="UltraStar song library folder (default: ULTRASTAR_LIBRARY in .env)")
     full.add_argument("--skip-lines", type=int, default=0, help="Leading header lines to ignore")
+    add_language_option(full)
     full.add_argument("--force", action="store_true", help="Recompute ML stages")
     full.add_argument("--pitch", choices=("crepe", "pyin"), default="crepe")
     add_alignment_options(full)

@@ -205,6 +205,84 @@ def align(work: Path, phrases: list[str], align_window: tuple[float | None, floa
     log(f"Aligned {len(aligned)} supplied characters")
 
 
+def align_romanized(work: Path, units: list[list[list[str]]],
+                    align_window: tuple[float | None, float | None]) -> None:
+    """Align English syllables or Japanese morae by their letters with MMS_FA."""
+    import numpy as np
+    import torch
+    import torchaudio
+
+    if (work / "alignment.json").exists():
+        log("Reusing measured alignment")
+        return
+    flat = [(text, roman, phrase) for phrase, group in enumerate(units) for text, roman in group]
+    bundle = torchaudio.pipelines.MMS_FA
+    dictionary = bundle.get_dict(star=None)
+    if any(not roman or any(letter not in dictionary for letter in roman) for _, roman, _ in flat):
+        raise ChartError("A lyric unit has letters the aligner does not support")
+    model = bundle.get_model(with_star=False).eval()
+
+    audio = decode(work / "vocals.wav", 16000, 1)[0]
+    full_duration = len(audio) / 16000
+    offset = float(align_window[0] or 0.0)
+    high = len(audio) if align_window[1] is None else int(align_window[1] * 16000)
+    audio = audio[int(offset * 16000):high]
+    if not len(audio):
+        raise ChartError("The alignment window contains no audio")
+    emissions, centers = [], []
+    core = 16 * 16000
+    context = 16000
+    with torch.inference_mode():
+        for start in range(0, len(audio), core):
+            end = min(start + core, len(audio))
+            left = max(0, start - context)
+            right = min(len(audio), end + context)
+            segment = audio[left:right]
+            if len(segment) < 400:
+                break
+            logits, _ = model(torch.from_numpy(segment)[None])
+            probs = torch.log_softmax(logits[0], dim=-1)
+            times = (left + 200 + np.arange(probs.shape[0]) * 320) / 16000
+            keep = (times >= start / 16000) & (times < end / 16000)
+            emissions.append(probs[torch.from_numpy(keep)])
+            centers.extend(times[keep].tolist())
+            log(f"Letter emissions {end / 16000:.1f}/{len(audio) / 16000:.1f}s")
+    del model
+    gc.collect()
+    emission = torch.cat(emissions)[None]
+    letters = [dictionary[letter] for _, roman, _ in flat for letter in roman]
+    repeats = sum(a == b for a, b in zip(letters, letters[1:]))
+    if len(letters) + repeats > emission.shape[1]:
+        raise ChartError("The lyrics are too long for the audio window; check the version and repeats")
+    paths, scores = torchaudio.functional.forced_align(
+        emission, torch.tensor([letters], dtype=torch.int32), blank=0)
+    spans = torchaudio.functional.merge_tokens(paths[0], scores[0].exp(), blank=0)
+    if [int(span.token) for span in spans] != letters:
+        raise ChartError("Alignment token sequence mismatch")
+    aligned = []
+    position = 0
+    for text, roman, phrase in flat:
+        group = spans[position:position + len(roman)]
+        position += len(roman)
+        frames = sum(span.end - span.start for span in group)
+        aligned.append({
+            "text": text, "phrase": phrase,
+            "start": max(0, centers[group[0].start] - 0.01) + offset,
+            "end": centers[group[-1].end - 1] + 0.01 + offset,
+            "confidence": float(sum(span.score * (span.end - span.start) for span in group) / frames)})
+    labels = {token: letter for letter, token in dictionary.items()}
+    greedy = torch.unique_consecutive(emission[0].argmax(dim=-1)).tolist()
+    write_json(work / "alignment.json", aligned)
+    write_json(work / "recognition-check.json", {
+        "model": "torchaudio/MMS_FA",
+        "greedy_transcript": "".join(labels[token] for token in greedy if token != 0),
+        "duration": full_duration,
+        "analysis_window_seconds": [offset, offset + len(audio) / 16000],
+        "characters": len(aligned),
+        "low_confidence_fraction": sum(c["confidence"] < .01 for c in aligned) / len(aligned)})
+    log(f"Aligned {len(aligned)} supplied syllables")
+
+
 def pyin_pitch(work: Path) -> None:
     import librosa
     import numpy as np

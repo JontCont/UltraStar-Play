@@ -68,7 +68,8 @@ def lyric_phrases(text: str, skip_lines: int = 0) -> list[str]:
             phrases.extend(characters[i:i + PHRASE_CHARACTERS] for i in range(0, len(characters), PHRASE_CHARACTERS))
     phrases = [phrase for phrase in phrases if phrase]
     if not phrases:
-        raise ChartError("No Chinese lyric characters remain after skipping header lines")
+        raise ChartError("No Chinese lyric characters remain after skipping header lines; "
+                         "use --language en or ja for other lyrics")
     return phrases
 
 

@@ -1,8 +1,8 @@
 # 歌詞搜尋、下載 MP3／MP4 與歌曲匯入
 
-[ultrastar-song-import](../.agents/skills/ultrastar-song-import/SKILL.md) 以 **歌手、歌名、YouTube 網址** 為主要操作輸入：由 AI 使用 Playwright 找歌詞來源，再以 scripts 下載 MP3／MP4、分析中文歌詞並發布 UltraStar TXT 初稿。不修改 Unity 或評分，也不需啟動 Editor。
+[ultrastar-song-import](../.agents/skills/ultrastar-song-import/SKILL.md) 以 **歌手、歌名、YouTube 網址** 為主要操作輸入：由 AI 使用 Playwright 找歌詞來源，再以 scripts 下載 MP3／MP4、分析中文、英文或日文歌詞並發布 UltraStar TXT 初稿。不修改 Unity 或評分，也不需啟動 Editor。
 
-僅用於你擁有或已獲准下載、使用的內容。不讀瀏覽器 cookies，不支援登入驗證或繞過 DRM／付費／地區限制。直接下載只需 Python 3.10 以上；完整製譜使用既有 `.venv` Python 3.11.9。
+僅用於你擁有或已獲准下載、使用的內容。不讀瀏覽器 cookies，不支援登入驗證或繞過 DRM／付費／地區限制。直接下載只需 Python 3.10 以上；完整製譜使用 `.venv`，需 Python 3.11 以上（已在 3.11.9 與 3.13 執行）。
 
 ## 一次準備
 
@@ -14,7 +14,7 @@
 # YouTube 下載（含本機 EJS，不允許 yt-dlp 臨時下載遠端元件）
 .\.venv\Scripts\python.exe -m pip install -r .agents\skills\ultrastar-song-import\scripts\requirements-media.txt
 
-# 完整製譜：人聲分離、中文對齊、音高分析
+# 完整製譜：人聲分離、歌詞對齊、音高分析
 .\.venv\Scripts\python.exe -m pip install -r .agents\skills\ultrastar-song-import\scripts\requirements-ml.txt
 ```
 
@@ -53,7 +53,18 @@ skill 會使用 Playwright 搜尋並核對歌詞來源，**不是 Python script 
   --lyrics "D:\SongInput\lyrics.txt" --work "D:\SongWork\歌手-歌名" --library "D:\KaraokeSongs"
 ```
 
-流程為：先驗證歌庫／目的地／歌詞 → 下載 MP3 與 MP4 → 記錄來源 → 分離人聲 → 中文對齊 → CREPE 音高 → render／check → 發布。下載檔名使用影片 ID，譜面的 `#MP3`／`#VIDEO` 自動引用實際檔名。
+英文歌加 `--language en`，日文歌加 `--language ja`；未指定時視為中文。歌庫已有 MP3／MP4、只缺譜面時：
+
+```powershell
+$Song = "$env:USERPROFILE\Music\music\歌手-歌名"
+.\.venv\Scripts\python.exe -B .\.agents\skills\ultrastar-song-import\scripts\song_import.py import `
+  --artist "歌手" --title "歌名" --language en `
+  --audio "$Song\影片ID.mp3" --video "$Song\影片ID.mp4" --lyrics "D:\SongInput\lyrics.txt"
+```
+
+各語言的切分規則、日文讀音標記與模型授權見 [skill 的歌詞語言](../.agents/skills/ultrastar-song-import/SKILL.md#歌詞語言)。
+
+流程為：先驗證歌庫／目的地／歌詞 → 下載 MP3 與 MP4 → 記錄來源 → 分離人聲 → 歌詞對齊 → CREPE 音高 → render／check → 發布。下載檔名使用影片 ID，譜面的 `#MP3`／`#VIDEO` 自動引用實際檔名。
 
 工作目錄保留 `lyrics.txt`、`media\<影片ID>.mp3`、`media\<影片ID>.mp4`、`download.json`、分析 cache、譜面及審查報告。歌庫的 `<歌手>-<歌名>` 收到譜面、MP3、MP4 與 `AI-chart-review.json`；原始歌詞 TXT 不複製到歌庫，以免被當作另一份譜面。
 
@@ -121,6 +132,8 @@ python .\.agents\skills\ultrastar-song-import\scripts\download_media.py --help
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest discover -s .agents\skills\ultrastar-song-import\scripts -p "test_*.py" -v
 ```
+
+2026-12-26 加入英、日文支援後共 126 項，全數通過；英文另以合成語音跑完整 ML 流程，真實歌曲未驗證。
 
 2026-10-25 執行結果：**110 項通過、0 失敗、0 略過**，包括直接下載回歸、URL 正規化、下載／轉檔失敗、非覆寫、來源 cache、歌詞前置檢查與品質 gate。實際 yt-dlp／FFmpeg／ffprobe 透過 loopback 合成影音驗證兩種輸出；完整匯入測試使用替身 ML，不代表真實歌曲的分析品質。
 
