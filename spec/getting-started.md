@@ -2,7 +2,7 @@
 
 ## 目前可用方式
 
-主遊戲目前使用 **Unity 6.6（6000.6.7f1）及 URP 17.6.0**，已成功編譯並產生 Windows EXE。核心演唱測試仍失敗，因此這是供檢查原版行為的開發成品，不是已完成驗收的翻新版。
+主遊戲目前使用 **Unity 6.7（6000.7.1f1）及 URP 17.7.0**，已成功編譯並產生 Windows EXE。核心演唱測試仍失敗，因此這是供檢查原版行為的開發成品，不是已完成驗收的翻新版。
 
 ### 直接開 Windows 成品
 
@@ -12,12 +12,12 @@
 
 ### 用安裝檔測試兩台 Windows 連線
 
-2026-10-26 已產生兩份 **Windows 64-bit 區網測試版**：
+2026-12-26 已用 Unity `6000.7.1f1` 重新產生兩份 **Windows 64-bit 區網測試版**（首版為 2026-10-26）：
 
 | 裝置 | 安裝檔 |
 |---|---|
-| A：執行主遊戲 | [UltraStarPlay-Windows64-Setup.exe](../Build/Installers/UltraStarPlay-Windows64-Setup.exe)，約 171 MiB |
-| B：執行 Companion | [UltraStarPlayCompanion-Windows64-Setup.exe](../Build/Installers/UltraStarPlayCompanion-Windows64-Setup.exe)，約 73 MiB |
+| A：執行主遊戲 | [UltraStarPlay-Windows64-Setup.exe](../Build/Installers/UltraStarPlay-Windows64-Setup.exe)，約 174 MiB |
+| B：執行 Companion | [UltraStarPlayCompanion-Windows64-Setup.exe](../Build/Installers/UltraStarPlayCompanion-Windows64-Setup.exe)，約 74 MiB |
 
 各自只需複製一個 Setup.exe，不需要搬 Unity 專案或另外安裝 Unity／.NET。[SHA256SUMS.txt](../Build/Installers/SHA256SUMS.txt) 可供傳輸後核對。成品在 ignored `Build` 目錄，不會隨 clone 取得。
 
@@ -43,21 +43,23 @@
 先關閉對應 Unity Editor。既有主遊戲 Windows player 可直接封裝；需要更新程式時先重建：
 
 ```powershell
-$Unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.7f1\Editor\Unity.exe'
+$Unity = 'C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe'
 & $Unity -batchmode -quit -projectPath '.\UltraStar Play' -buildTarget Win64 -executeMethod MainGameBuildTools.BuildWindows64 -logFile "$PWD\Build\main-windows.log"
 & $Unity -batchmode -quit -projectPath '.\UltraStar Play Companion' -buildTarget Win64 -executeMethod CompanionAppBuildTools.BuildWindows64 -logFile "$PWD\Build\companion-windows.log"
 
 # 只在缺少 Inno Setup 6 且核准安裝工具後執行：
 winget install --id JRSoftware.InnoSetup -e --source winget --scope user
 
-.\tools\windows-installer\Build-Installers.ps1 -Version '1.7.1-beta1-lan-test.20261026'
+.\tools\windows-installer\Build-Installers.ps1 -Version '1.7.1-beta1-lan-test.20261226'
 ```
 
 [封裝腳本](../tools/windows-installer/Build-Installers.ps1) 只打包現成 player，不會自動建置 Unity、還原依賴或安裝工具；可用 `-MainGameBuildPath`、`-CompanionBuildPath`、`-OutputDirectory`、`-IsccPath` 指定路徑。預設來源分別為主遊戲 `1.7.1-beta1` 與 Companion `1.3.4`，兩端已驗證使用相容的協定版本 7；安裝檔版本標籤不是修改上游應用程式版本。
 
 封裝保留 Unity runtime 與授權文字，排除 `BackUpThisFolder_ButDontShipItWithYourGame`、PDB／MDB。Companion 安裝 payload 另外補入主遊戲的共用 FFmpeg 副檔名資料檔，避免啟動時缺少資料；不新增 FFmpeg 執行檔或變更媒體邏輯。
 
-#### 本次驗證範圍
+#### 首版驗證範圍（2026-10-26，Unity 6.6）
+
+6.7 重建版的結果見 [T03U](tasks.md)。
 
 - `dotnet build '.\NukeBuild\NukeBuild.csproj' --no-restore --nologo`：通過，0 警告、0 錯誤；包含新增的 `BuildCompanionAppWindows64` target。
 - 上述 `CompanionAppBuildTools.BuildWindows64`：Unity `Build Finished, Result: Success`，產生完整主場景 player，不使用舊的隔離渲染 smoke build。
@@ -73,7 +75,7 @@ winget install --id JRSoftware.InnoSetup -e --source winget --scope user
 1. Unity Hub 登入並啟用適用授權；目前已找到 Editor：
 
    ```text
-   C:\Program Files\Unity\Hub\Editor\6000.6.7f1\Editor\Unity.exe
+   C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe
    ```
 
 2. 在 **Projects > Add / Add project from disk** 選取：
@@ -84,7 +86,7 @@ winget install --id JRSoftware.InnoSetup -e --source winget --scope user
 
    不是 repository 根目錄，也不是 `UltraStar Play Companion`。
 
-3. 用 **6000.6.7f1** 開啟並等待匯入／編譯。主遊戲的 [ProjectVersion.txt](<../UltraStar Play/ProjectSettings/ProjectVersion.txt>) 已更新，不要用 6.5 回開遷移後專案。
+3. 用 **6000.7.1f1** 開啟並等待匯入／編譯。主遊戲的 [ProjectVersion.txt](<../UltraStar Play/ProjectSettings/ProjectVersion.txt>) 已更新，不要用 6.6 或更舊版本回開遷移後專案。
 4. 從 Project 視窗開啟 [MainScene.unity](<../UltraStar Play/Assets/Scenes/Main/MainScene.unity>)，按 **Play**。
 5. 先用合法的測試歌曲與本機 USB 麥克風核對行為，Companion 不作為單機必要條件。
 

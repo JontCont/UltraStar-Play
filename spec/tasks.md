@@ -19,6 +19,7 @@
 | T03S | 修正繁中選歌預設為空清單 | done | T03L | 四語 PlayMode 4 項通過，Windows 重建成功；隔離繁中設定實際顯示本機歌曲卡片，清單為「所有歌曲」，離開再進入仍可見；既有選單測試逾時另列 |
 | T03A | 本機製作三首中文譜面初稿 | done | - | 使用者提供歌詞並核准本機模型；三份 AI 初稿已加入私人歌庫，9 項工具檢查通過；3 項遊戲解析檢查針對 1500 BPM 初稿，之後改為 274 BPM（Python 驗證通過；使用者回報遊戲內已成功計分）；不代表精修音高／同步或完整演唱驗收 |
 | T03W | 封裝雙 Windows 區網連線測試版 | done | T03, T03C | 雙 Setup.exe、隔離安裝與 513／213 個 runtime 檔案 hash、loopback 配對／權限／MicProfile／HTTP、重新安裝及解除安裝通過；雙機網路及麥克風仍需實機測試，不等同 T16 |
+| T03U | 兩專案升級至 Unity 6.7 並重建安裝檔 | done | T03W | 兩專案匯入／編譯、既有針對性測試、Windows 建置、安裝比對、同機配對及 HTTP 通過；核心演唱、麥克風與雙機仍未驗證 |
 | T04 | 驗證未翻新遊戲流程 | blocked | T03 | 核心 PlayMode 測試等待 SingScene 逾時；需排除並在 player 完成選歌、收音、演唱、結算 |
 | T05 | 核對實際架構並更新 skills | pending | T04 | 確認 UI、音訊、評分、資料與連線邊界；研究假設與本機事實分開記錄 |
 | T06 | 盤點畫面與相容需求 | pending | T04 | 列出頁面、既有操作、輸入裝置、資料、在地化與失敗情境 |
@@ -34,6 +35,16 @@
 | T16 | 封裝 Windows 成品與交付文件 | pending | T15 | 成品在確認環境通過驗收；授權、啟動方法、限制及 skills 與交付一致 |
 
 ## 執行紀錄
+
+### T03U
+
+- 2026-12-26：使用者安裝 Unity `6000.7.1f1` 並核准升級至該版本，兩專案由 Editor 從 `6000.6.7f1` 遷移；URP `17.7.0`、Input System `6.7.0`、XR Management `6.0.0`。四份 CI workflow 版本同步，未執行遠端 CI。
+- 首次匯入因 `AudioClip.Create` 的 `_3D` 參數移除而編譯失敗（`CS0619`）；`AudioSampleLoader.cs` 移除該引數（原值 `false`）後通過。
+- 主遊戲 EditMode 38 通過、1 略過、0 失敗；Companion EditMode 5 通過、隔離渲染 PlayMode 1 通過；兩份 Windows64 建置成功。
+- Unity 6.7 在 player 根目錄新增 VC++ runtime DLL，原 Inno 清單會漏掉；改為收入根目錄所有 `*.dll`。安裝後主遊戲 533／Companion 221 個檔案 SHA-256 全數相符。
+- 隔離設定啟動兩個安裝後程式：畫面正常、同機自動探索與協定 7 配對成功、以區網 IP 測試 HTTP hello 成功。解除安裝無殘留檔案或登錄，既有設定與成績 hash 不變。
+- 仍有既存的 `TMP_Settings.get_defaultFontAsset` 空參照錯誤。還原依賴時回報 `YamlDotNet 16.3.0` 高嚴重性弱點（NU1903），未更動版本。
+- 未執行：`CoreGameLoopTest`（6.6 時已逾時失敗）、麥克風與實際演唱、兩台實體電腦連線、乾淨 Windows 環境、手機平台。
 
 ### T03W
 

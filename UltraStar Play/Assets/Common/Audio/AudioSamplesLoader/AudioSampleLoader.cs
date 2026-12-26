@@ -58,7 +58,6 @@ public class AudioSampleLoader : AbstractSingletonBehaviour, INeedInjection
             ffmpegAudioSamplesData.Samples.Length / ffmpegAudioSamplesData.Channels,
             ffmpegAudioSamplesData.Channels,
             ffmpegAudioSamplesData.SampleRate,
-            _3D: false,
             stream: false);
         audioClip.SetData(ffmpegAudioSamplesData.Samples, 0);
         

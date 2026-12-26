@@ -11,6 +11,8 @@ Read the [shared instructions](../../README.md), [architecture](../../../spec/ar
 
 The user approved upgrading the Windows main game from `6000.5.6f1` to installed Editor `6000.6.7f1`, then explicitly approved the same Editor upgrade and Built-In to URP migration for Companion. No runnable 6.5 baseline was captured, so failures cannot automatically be attributed to the upgrade. Approval does not cover UI redesign or network/audio changes.
 
+On 2026-12-26 the user approved upgrading both projects from `6000.6.7f1` to installed `6000.7.1f1`. Sections below that name 6.6 record the earlier migration.
+
 ## Boundaries
 
 - The main-game Editor owns project-settings and serialized-asset migrations.
@@ -55,7 +57,17 @@ Unity 6.6 reported UXML float conversion errors for `scroll-deceleration-rate="0
 - The rendering smoke test uses actual camera/panel/UXML assets without application controllers, profile loading or discovery. For a future full-scene check, isolate settings through `ApplicationManager.simulatedCommandLineArguments` in Editor, not process CLI arguments. Do not overwrite a real Companion profile.
 - Add focused tests for the effective pipeline at every quality, renderer/camera configuration and the affected UXML. Mobile packaging, microphone permissions, touch rendering and main-game pairing remain separate checks; only Windows/WebGL Editor modules are currently installed.
 
+## Unity 6.7 migration
+
+- `AudioClip.Create` overloads with the `_3D` argument are now compile errors (`CS0619`); drop the argument, since `AudioSource.spatialBlend` controls 2D/3D.
+- The player root now contains VC++ runtime DLLs (`windowsCopyVCRuntime`). The installer script therefore packages every root `*.dll` rather than a fixed list.
+- The Editor moved Input System to `6.7.0`, XR Management to `6.0.0` and URP to `17.7.0`, and reserialized shared font, URP and project-settings assets.
+- Results and limits are recorded under T03U in the [task list](../../../spec/tasks.md).
+
 ## Current validation
+
+The entries below were recorded on `6000.6.7f1` unless stated otherwise.
+
 
 - Main-game import/compilation and Windows64 builds succeeded on `6000.6.7f1` with URP `17.6.0`.
 - Focused chart-format, timing, and theme tests: 38 passed, one pre-existing Ignore, zero failures.

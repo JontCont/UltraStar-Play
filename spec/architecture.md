@@ -143,11 +143,11 @@
 - AI 製譜與即時演唱評分是不同流程。
 - 2026 年整合使用 UVR、Parakeet、RMVPE 與 NeMo Forced Aligner 等工具。
 - 模型與 FFmpeg 函式庫預設不隨建置下載；UI 翻新不得假定它們存在。
-- 上游匯入時兩專案指定 Unity `6000.5.6f1`；本機主遊戲與 Companion 現均由 Editor 遷移到 `6000.6.7f1`。
+- 上游匯入時兩專案指定 Unity `6000.5.6f1`；本機主遊戲與 Companion 先由 Editor 遷移到 `6000.6.7f1`，2026-12-26 再遷移到 `6000.7.1f1`。
 - 本機 Nuke 建置專案目標為 `net8.0`，使用 `Nuke.Common` `9.0.4`。
 - 已從 `NukeBuild/Build.cs` 核對 `RestoreMainGameDependencies`、`BuildMainGameWindows64`、`TestMainGame` target。
 - 2026-10-24 已執行 `.\build.ps1 RestoreMainGameDependencies`，NuGet 與主遊戲外部插件還原成功；未啟用 AI 模型或額外 FFmpeg 函式庫下載。Unity 測試及 Windows 建置經直接 Editor 命令執行，未呼叫 Nuke 對應 target，詳細命令與結果見 [啟動指引](getting-started.md)。
-- 上游兩專案 workflow 原先指定 `6000.1.3f1`；核准後兩專案的 build/test workflow 均同步到 `6000.6.7f1`。尚未執行遠端 CI，也未驗證手機平台。
+- 上游兩專案 workflow 原先指定 `6000.1.3f1`；核准後兩專案的 build/test workflow 均同步到 `6000.6.7f1`，2026-12-26 再同步到 `6000.7.1f1`。尚未執行遠端 CI，也未驗證手機平台。
 - 根目錄 `build.ps1` 會建置 Nuke 專案，找不到 .NET 時還可能下載 SDK；不能將呼叫腳本的 `--help` 當作沒有副作用的環境探測。
 
 來源：[依賴下載器](https://github.com/UltraStar-Deluxe/Play/blob/a4aaa0b31327062a92d12b5e4cab4d80777f2a3f/NukeBuild/MainGameDependencyDownloader.cs)、[Unity 版本](https://github.com/UltraStar-Deluxe/Play/blob/a4aaa0b31327062a92d12b5e4cab4d80777f2a3f/UltraStar%20Play/ProjectSettings/ProjectVersion.txt)。

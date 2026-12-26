@@ -15,7 +15,7 @@ Load the [architecture skill](../ultrastar-play-architecture/SKILL.md) before ap
 
 Source is present at the workspace root on branch `refactor/desktop-refresh`, based on commit `a4aaa0b31327062a92d12b5e4cab4d80777f2a3f`. The main Unity project is `UltraStar Play`; Companion is `UltraStar Play Companion`.
 
-The original upstream editor version was `6000.5.6f1`; both the main game and Companion have been migrated to installed Editor `6000.6.7f1` and URP `17.6.0`. Each project owns separate rendering assets. `NukeBuild/NukeBuild.csproj` targets `net8.0`.
+The original upstream editor version was `6000.5.6f1`; both the main game and Companion were migrated to `6000.6.7f1`, then on 2026-12-26 to installed Editor `6000.7.1f1` and URP `17.7.0`. Each project owns separate rendering assets. `NukeBuild/NukeBuild.csproj` targets `net8.0`.
 
 The root `build.ps1` can bootstrap .NET and restore packages. Do not run even its help path as a supposedly read-only check. Review its effects and the selected restore target before executing it.
 
