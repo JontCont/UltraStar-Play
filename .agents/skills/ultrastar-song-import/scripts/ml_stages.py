@@ -24,6 +24,13 @@ CREPE_HOP_SECONDS = 0.01
 CREPE_VOICED_CONFIDENCE = 0.21
 
 
+def compute_device() -> str:
+    """Use the NVIDIA GPU when the installed PyTorch supports it, otherwise the CPU."""
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def decode(path: Path, sample_rate: int, channels: int):
     import numpy as np
 
@@ -50,7 +57,8 @@ def separate(work: Path, audio: Path) -> None:
         log("Reusing separated vocals")
         return
     bundle = torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS
-    model = bundle.get_model().eval()
+    device = compute_device()
+    model = bundle.get_model().eval().to(device)
     sr = bundle.sample_rate
     waveform = torch.from_numpy(decode(audio, sr, 2))
     mean = waveform.mean()
@@ -69,7 +77,7 @@ def separate(work: Path, audio: Path) -> None:
         for start in range(0, length, stride):
             stop = min(start + chunk, length)
             segment = waveform[:, start:stop]
-            estimate = model(segment[None])[0, index].mean(0) * scale
+            estimate = model(segment[None].to(device))[0, index].mean(0).cpu() * scale
             fade = torch.ones(stop - start)
             if start > 0:
                 n = min(overlap, fade.numel())
@@ -108,7 +116,8 @@ def align(work: Path, phrases: list[str], align_window: tuple[float | None, floa
         log("Reusing measured character alignment")
         return
     processor = Wav2Vec2Processor.from_pretrained(MODEL, revision=REVISION)
-    model = Wav2Vec2ForCTC.from_pretrained(MODEL, revision=REVISION).eval()
+    device = compute_device()
+    model = Wav2Vec2ForCTC.from_pretrained(MODEL, revision=REVISION).eval().to(device)
     vocab = processor.tokenizer.get_vocab()
     convert = OpenCC("t2s")
 
@@ -127,6 +136,9 @@ def align(work: Path, phrases: list[str], align_window: tuple[float | None, floa
         if len(char) == 1 and "\u3400" <= char <= "\u9fff":
             syllable = syllable_key(lazy_pinyin(convert.convert(char), style=Style.NORMAL)[0])
             groups.setdefault(syllable, []).append(token)
+    # The model only knows shui, the other standard reading of the word for "who".
+    if "shei" not in groups:
+        normalized = ["shui" if syllable == "shei" else syllable for syllable in normalized]
     missing = sorted(set(char for char in normalized if char not in groups))
     if missing:
         raise ChartError(f"Model lacks {len(missing)} Mandarin syllables from the lyrics")
@@ -158,8 +170,8 @@ def align(work: Path, phrases: list[str], align_window: tuple[float | None, floa
             end = min(start + core, len(audio))
             left = max(0, start - context)
             right = min(len(audio), end + context)
-            values = processor(audio[left:right], sampling_rate=16000, return_tensors="pt")
-            logits = model(**values).logits[0]
+            values = processor(audio[left:right], sampling_rate=16000, return_tensors="pt").to(device)
+            logits = model(**values).logits[0].cpu()
             probs = torch.log_softmax(logits, dim=-1)
             times = (left + 200 + np.arange(probs.shape[0]) * 320) / 16000
             keep = (times >= start / 16000) & (times < end / 16000)
@@ -220,7 +232,8 @@ def align_romanized(work: Path, units: list[list[list[str]]],
     dictionary = bundle.get_dict(star=None)
     if any(not roman or any(letter not in dictionary for letter in roman) for _, roman, _ in flat):
         raise ChartError("A lyric unit has letters the aligner does not support")
-    model = bundle.get_model(with_star=False).eval()
+    device = compute_device()
+    model = bundle.get_model(with_star=False).eval().to(device)
 
     audio = decode(work / "vocals.wav", 16000, 1)[0]
     full_duration = len(audio) / 16000
@@ -240,8 +253,8 @@ def align_romanized(work: Path, units: list[list[list[str]]],
             segment = audio[left:right]
             if len(segment) < 400:
                 break
-            logits, _ = model(torch.from_numpy(segment)[None])
-            probs = torch.log_softmax(logits[0], dim=-1)
+            logits, _ = model(torch.from_numpy(segment)[None].to(device))
+            probs = torch.log_softmax(logits[0].cpu(), dim=-1)
             times = (left + 200 + np.arange(probs.shape[0]) * 320) / 16000
             keep = (times >= start / 16000) & (times < end / 16000)
             emissions.append(probs[torch.from_numpy(keep)])
@@ -315,7 +328,8 @@ def crepe_pitch(work: Path) -> None:
     with torch.inference_mode():
         f0, probability = torchcrepe.predict(
             torch.from_numpy(audio).unsqueeze(0), 16000, 160, PITCH_FMIN, PITCH_FMAX, "full",
-            batch_size=256, device="cpu", return_periodicity=True)
+            batch_size=64, device=compute_device(), return_periodicity=True)
+        f0, probability = f0.cpu(), probability.cpu()
         probability = torchcrepe.filter.median(probability, 3)
         f0 = torchcrepe.filter.median(f0, 3)
     values = f0[0].numpy()
